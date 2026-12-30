@@ -1,0 +1,25 @@
+﻿# MATLAB / Simulink generated files
+*.asv
+*.m~
+*.slxc
+slprj/
+codegen/
+
+# Embedded build outputs
+*.elf
+*.hex
+*.bin
+*.o
+*.obj
+*.a
+*.map
+
+# IDE and editor state
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
