@@ -30,63 +30,236 @@ The source also contains an electrical schematic in [`hardware/circuit-diagrams/
 
 ## Mathematical model
 
-The report models a DC motor and equivalent rotating load. The input is armature voltage (V_a), current (i_a), angular velocity (omega), angular position (	heta), and load torque (T_L):
+The report models a DC motor and equivalent rotating load. The input is armature voltage $V_a$, current $i_a$, angular velocity $\omega$, angular position $\theta$, and load torque $T_L$.
 
-\[
-V_a(t)=L_a\frac{di_a}{dt}+R_a i_a+K_b\omega,
-\qquad
-J\frac{d\omega}{dt}+b\omega=K_t i_a-T_L,
-\qquad
-\frac{d\theta}{dt}=\omega.
-\]
+The armature circuit equation accounts for resistance, inductance, and back EMF:
 
-The plant derivation assumes zero initial conditions and neglects load torque. The LDR relationship is a local approximation near balanced illumination, not a general sensor law. Full derivations and assumptions are in [`mathematical-model/`](mathematical-model/) and [`documentation/design-notes.md`](documentation/design-notes.md).
+$$
+V_a(t)=L_a\frac{di_a}{dt}+R_a i_a+K_b\omega
+$$
+
+The rotational equation balances inertia, viscous friction, motor torque, and load torque:
+
+$$
+J\frac{d\omega}{dt}+b\omega=K_t i_a-T_L
+$$
+
+Angular velocity is the time derivative of position:
+
+$$
+\frac{d\theta}{dt}=\omega
+$$
+
+The plant derivation assumes zero initial conditions and neglects load torque. The LDR relationship is a local approximation near balanced illumination, not a general sensor law. Full derivations and assumptions are in [mathematical-model/](mathematical-model/) and [documentation/design-notes.md](documentation/design-notes.md).
 
 ### Transfer function
 
-For (T_L=0), the report derives the voltage-to-position transfer function
+For the transfer-function derivation, set $T_L=0$ and use zero initial conditions. Taking Laplace transforms gives the electrical and mechanical equations:
 
-\[
-G_m(s)=\frac{\Theta(s)}{V_a(s)}=
-\frac{K_t}{s\left[(L_a s+R_a)(Js+b)+K_tK_b\right]}.
-\]
+$$
+\begin{aligned}
+V_a(s) &= (L_a s+R_a)I_a(s)+K_b\Omega(s), \\
+(Js+b)\Omega(s) &= K_t I_a(s), \\
+\Omega(s) &= s\Theta(s).
+\end{aligned}
+$$
 
-Using the parameter values listed for the MATLAB model in the report gives
+Solve the mechanical equation for armature current:
 
-\[
+$$
+I_a(s)=\frac{Js+b}{K_t}\Omega(s)
+$$
+
+Substitute this expression into the electrical equation and collect the terms in $\Omega(s)$:
+
+$$
+\begin{aligned}
+V_a(s)
+&=(L_a s+R_a)\frac{Js+b}{K_t}\Omega(s)+K_b\Omega(s) \\
+&=\frac{(L_a s+R_a)(Js+b)+K_tK_b}{K_t}\Omega(s).
+\end{aligned}
+$$
+
+Since $\Theta(s)=\Omega(s)/s$, the voltage-to-position transfer function is:
+
+$$
+\boxed{
+G_m(s)=\frac{\Theta(s)}{V_a(s)}
+=\frac{K_t}{s\left[(L_a s+R_a)(Js+b)+K_tK_b\right]}
+}
+$$
+
+### Numerical transfer function
+
+Substituting the parameter values listed for the MATLAB model in the report gives:
+
+$$
 G_m(s)=\frac{0.01}{0.005s^3+0.06s^2+0.1001s}
-      =\frac{2}{s^3+12s^2+20.02s}.
-\]
+$$
 
-The report’s local LDR approximation is \(\Delta d\approx-K_s\Delta\theta\), and its motor-driver approximation is \(V_a=K_a U\). Thus the local command-to-LDR plant is \(G_p(s)\approx-K_sK_aG_m(s)\). The numerical form and parameter provenance are documented in [`mathematical-model/transfer-function/dc-motor-transfer-function.md`](mathematical-model/transfer-function/dc-motor-transfer-function.md).
+Therefore, the simplified numerical transfer function is:
 
-The supplied MATLAB script uses a positive `Gp = Ks*Ka*Gm`, unlike the negative local sensor relation stated in the ODT. Sensor and motor polarity must be checked against the physical wiring before choosing the sign convention.
+$$
+\boxed{G_m(s)=\frac{2}{s^3+12s^2+20.02s}}
+$$
+
+The report’s local LDR approximation is $\Delta d\approx-K_s\Delta\theta$, and its motor-driver approximation is $V_a=K_aU$. Thus the ODT’s local command-to-LDR plant is:
+
+$$
+\boxed{G_{p,\mathrm{ODT}}(s)\approx-K_sK_aG_m(s)}
+$$
+
+The supplied MATLAB script instead defines a positive plant:
+
+$$
+\boxed{G_{p,\mathrm{MATLAB}}(s)=K_sK_aG_m(s)}
+$$
+
+This preserves the documented polarity inconsistency: the ODT gives a negative local LDR relationship, while the MATLAB plant definition is positive. Sensor and motor polarity must be checked against the physical wiring before choosing the sign convention. The numerical form and parameter provenance are documented in [mathematical-model/transfer-function/dc-motor-transfer-function.md](mathematical-model/transfer-function/dc-motor-transfer-function.md).
+
+### LDR sensor mathematical model
+
+Near balanced illumination, the report defines the LDR difference as:
+
+$$
+d=L_{\mathrm{top}}-L_{\mathrm{bottom}}
+$$
+
+Its stated local ODT relationship has negative polarity:
+
+$$
+\boxed{\Delta d\approx-K_s\Delta\theta}
+$$
+
+The supplied MATLAB script uses a positive sensor/plant convention, as shown above. This is an unresolved difference in the documented model conventions; no polarity correction is inferred here.
+
+### Motor driver model
+
+The report approximates the motor-driver output voltage as proportional to the control input:
+
+$$
+\boxed{V_a=K_aU,\qquad K_a=12}
+$$
+
+Combining this driver approximation with the motor and sensor models gives the negative ODT command-to-LDR plant and the positive MATLAB plant shown in the numerical transfer-function section.
 
 ### State-space representation
 
-Using \(x=[i_a,\ \omega,\ \theta]^T\) and input \(u=V_a\),
+Using $x=[i_a,\ \omega,\ \theta]^T$ and input $u=V_a$, write the model as:
 
-\[
-\dot{x}=Ax+Bu,\quad y=Cx+Du,
-\]
-\[
-A=\begin{bmatrix}-R_a/L_a&-K_b/L_a&0\\K_t/J&-b/J&0\\0&1&0\end{bmatrix},\quad
-B=\begin{bmatrix}1/L_a\\0\\0\end{bmatrix},\quad
-C=\begin{bmatrix}0&0&1\end{bmatrix},\quad D=0.
-\]
+$$
+\begin{aligned}
+\dot{x} &= Ax+Bu, \\
+y &= Cx+Du,
+\end{aligned}
+$$
 
-For the report’s stated simulation parameters, \(A=[[-2,-0.02,0],[1,-10,0],[0,1,0]]\) and \(B=[2,0,0]^T\). The state is theoretical: the report says the final Arduino program does not use the encoder as angle feedback. See [`mathematical-model/state-space/dc-motor-state-space.md`](mathematical-model/state-space/dc-motor-state-space.md).
+where the parameterized matrices are:
+
+$$
+\begin{aligned}
+A &=
+\begin{bmatrix}
+-\frac{R_a}{L_a} & -\frac{K_b}{L_a} & 0 \\
+\frac{K_t}{J} & -\frac{b}{J} & 0 \\
+0 & 1 & 0
+\end{bmatrix},
+&
+B &=
+\begin{bmatrix}
+\frac{1}{L_a} \\
+0 \\
+0
+\end{bmatrix}, \\
+C &=
+\begin{bmatrix}
+0 & 0 & 1
+\end{bmatrix},
+&
+D &=0.
+\end{aligned}
+$$
+
+For the report’s stated simulation parameters, the matrices are:
+
+$$
+\begin{aligned}
+A &=
+\begin{bmatrix}
+-2 & -0.02 & 0 \\
+1 & -10 & 0 \\
+0 & 1 & 0
+\end{bmatrix},
+&
+B &=
+\begin{bmatrix}
+2 \\
+0 \\
+0
+\end{bmatrix}, \\
+C &=
+\begin{bmatrix}
+0 & 0 & 1
+\end{bmatrix},
+&
+D &=0.
+\end{aligned}
+$$
+
+The state is theoretical: the report says the final Arduino program does not use the encoder as angle feedback. See [mathematical-model/state-space/dc-motor-state-space.md](mathematical-model/state-space/dc-motor-state-space.md).
 
 ## PID controller
 
 The report gives two distinct configurations:
 
-| Context | (K_p) | (K_i) | (K_d) | Meaning |
+| Context | Kp | Ki | Kd | Meaning |
 |---|---:|---:|---:|---|
 | MATLAB/Simulink section | 0.8870 | 0.00475 | 0.4744 | Continuous-time simulated controller; report says a derivative filter was used. |
 | Physical controller section | 0.20 | 0.001 | 0.01 | Manually adjusted discrete controller for LDR difference and bounded motor pulses. |
 
-The supplied physical firmware uses a 1 s update interval, integral clamp of ±200, pulse duration 50–80 ms, upward/downward PWM 160/45, start/stop thresholds of 60/25 ADC counts, and gains 0.20/0.001/0.01. This resolves some values in the report: the report has conflicting start thresholds and lists upward PWM 220 in one section. Its error conventions also differ between physical and simulation descriptions. See the [firmware notes](firmware/solar_tracker/README.md) and [`mathematical-model/system-parameters/model-parameters.md`](mathematical-model/system-parameters/model-parameters.md).
+### Continuous-time PID controller
+
+The simulation controller is the continuous-time PID configuration. Its ideal parallel form is:
+
+$$
+\boxed{
+C_{\mathrm{sim}}(s)=K_p+\frac{K_i}{s}+K_d s
+}
+$$
+
+The simulation gains are $K_p=0.8870$, $K_i=0.00475$, and $K_d=0.4744$. The report says a derivative filter was used. These gains describe the MATLAB/Simulink configuration and are distinct from the physical firmware gains.
+
+### Discrete-time PID controller
+
+The physical firmware computes its error from the difference between the top and bottom LDR readings. With a sampling interval of $T_s=1\,\mathrm{s}$:
+
+$$
+e[k]=L_{\mathrm{top}}[k]-L_{\mathrm{bottom}}[k]
+$$
+
+The accumulated error is clamped to the documented integral limits:
+
+$$
+I[k]=\operatorname{clamp}\!\left(I[k-1]+e[k]T_s,\,-200,\,200\right)
+$$
+
+The discrete derivative term is:
+
+$$
+D[k]=\frac{e[k]-e[k-1]}{T_s}
+$$
+
+The physical controller combines these terms using its separate firmware gains:
+
+$$
+\boxed{
+u[k]=K_p e[k]+K_i I[k]+K_d D[k],
+\qquad
+K_p=0.20,\quad K_i=0.001,\quad K_d=0.01
+}
+$$
+
+The supplied physical firmware uses a 1 s update interval, integral clamp of ±200, pulse duration 50–80 ms, upward/downward PWM 160/45, start/stop thresholds of 60/25 ADC counts, and gains 0.20/0.001/0.01. This resolves some values in the report: the report has conflicting start thresholds and lists upward PWM 220 in one section. Its error conventions also differ between physical and simulation descriptions. See the [firmware notes](firmware/solar_tracker/README.md) and [mathematical-model/system-parameters/model-parameters.md](mathematical-model/system-parameters/model-parameters.md).
 
 ## MATLAB/Simulink simulation
 
