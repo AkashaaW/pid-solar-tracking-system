@@ -314,7 +314,7 @@ $$
 The integral is accumulated and clamped to the documented limits:
 
 $$
-I[k]=\operatorname{clamp}\!\left(I[k-1]+e[k]T_s,\,-200,\,200\right)
+I[k]=\min\left(200,\max\left(-200,I[k-1]+e[k]T_s\right)\right)
 $$
 
 The discrete derivative is:
